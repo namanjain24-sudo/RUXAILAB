@@ -18,7 +18,8 @@ const parseFirestoreTimestamp = (input) => {
     return new Date(ms)
   }
   if (typeof input?._seconds === 'number') {
-    const ms = input._seconds * 1000 + Math.floor((input._nanoseconds || 0) / 1e6)
+    const ms =
+      input._seconds * 1000 + Math.floor((input._nanoseconds || 0) / 1e6)
     return new Date(ms)
   }
   return null
@@ -150,4 +151,22 @@ export const toSortableTimestamp = (value) => {
 
   const timestamp = new Date(value).getTime()
   return Number.isNaN(timestamp) ? 0 : timestamp
+}
+
+/**
+ * Calendar day the timestamp falls on in the viewer's own timezone, as
+ * `YYYY-MM-DD`. Grouping by this key keeps a chart on the same day as the
+ * timestamp rendered by formatDateLong/formatDateTime elsewhere in the UI;
+ * grouping by the UTC day does not, because those formatters print local time.
+ * The keys still sort chronologically as plain strings.
+ * @param {string|number|Date|object} value - Date, string, epoch ms or Firestore timestamp
+ * @returns {string|null} - `YYYY-MM-DD` in local time, or null when unparseable
+ */
+export const toLocalDayKey = (value) => {
+  const d = parseDateInput(value)
+  if (!d) return null
+
+  const month = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${d.getFullYear()}-${month}-${day}`
 }

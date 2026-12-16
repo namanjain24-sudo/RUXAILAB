@@ -1,6 +1,7 @@
 import { mount, flushPromises } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import AnswersTimeline from '@/ux/UserTest/components/answers/AnswersTimeline.vue'
+import { formatDateTime } from '@/shared/utils/dateUtils'
 
 jest.mock('chartjs-adapter-date-fns', () => ({}))
 jest.mock('vue-chartjs', () => ({
@@ -63,12 +64,19 @@ function readBlob(blob) {
 }
 
 describe('AnswersTimeline', () => {
-  it('downloads the same UTC dates and counts as the chart, including older results', async () => {
+  it('downloads the same local dates and counts as the chart, including older results', async () => {
+    // Local wall-clock times, so the expectations hold in any timezone.
+    const feb1 = new Date(2026, 1, 1, 9, 0)
+    const jun17Late = new Date(2026, 5, 17, 23, 59)
+    const jun18Early = new Date(2026, 5, 18, 0, 10)
+
     const wrapper = mountTimeline([
-      { lastUpdate: '2026-06-18T00:10:00+05:30' },
-      { lastUpdate: Date.parse('2026-02-01T00:00:00Z') },
-      { lastUpdate: '2026-06-17T23:59:59Z' },
-      { lastUpdate: '2026-06-18T00:00:00Z' },
+      { lastUpdate: jun18Early.getTime() },
+      { lastUpdate: feb1.getTime() },
+      { lastUpdate: jun17Late.toISOString() },
+      { lastUpdate: new Date(2026, 5, 17, 12, 0) },
+      // Firestore timestamps reach the chart from exported study documents.
+      { lastUpdate: { seconds: Math.floor(jun17Late.getTime() / 1000) } },
       { lastUpdate: 'invalid' },
       {},
     ])
@@ -78,15 +86,51 @@ describe('AnswersTimeline', () => {
       '06/17/2026',
       '06/18/2026',
     ])
-    expect(line.props('data').datasets[0].data).toEqual([1, 2, 1])
+    expect(line.props('data').datasets[0].data).toEqual([1, 3, 1])
 
     await wrapper.get('button.export').trigger('click')
     expect(createObjectURL).toHaveBeenCalledTimes(1)
     const [blob] = createObjectURL.mock.calls[0]
     await expect(readBlob(blob)).resolves.toBe(
-      'Date,Number of Answers\n2026-02-01,1\n2026-06-17,2\n2026-06-18,1',
+      'Date,Number of Answers\n2026-02-01,1\n2026-06-17,3\n2026-06-18,1',
     )
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:timeline')
+    wrapper.unmount()
+  })
+
+  // Regression for #2861: the chart disagreed with the "Last Update" column on
+  // the progress table, which formats the same timestamp in local time.
+  it('plots an answer on the day the progress table shows for it', () => {
+    // Grouping by the UTC day moved the first of these to the previous day
+    // east of Greenwich and the second to the next day west of it, so one of
+    // the two is misplaced in every timezone but UTC itself.
+    const justAfterMidnight = new Date(2026, 11, 3, 0, 10)
+    const justBeforeMidnight = new Date(2026, 11, 8, 23, 50)
+    const asChartLabel = (date) =>
+      date.toLocaleDateString('en', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+      })
+
+    const wrapper = mountTimeline([
+      { lastUpdate: justAfterMidnight.getTime() },
+      { lastUpdate: justBeforeMidnight.getTime() },
+    ])
+
+    expect(
+      wrapper.findComponent({ name: 'Line' }).props('data').labels,
+    ).toEqual([
+      asChartLabel(justAfterMidnight),
+      asChartLabel(justBeforeMidnight),
+    ])
+    // The same two timestamps as the progress table renders them.
+    expect(formatDateTime(justAfterMidnight.getTime(), 'en')).toContain(
+      'December 3, 2026',
+    )
+    expect(formatDateTime(justBeforeMidnight.getTime(), 'en')).toContain(
+      'December 8, 2026',
+    )
     wrapper.unmount()
   })
 

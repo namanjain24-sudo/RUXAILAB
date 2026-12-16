@@ -59,6 +59,7 @@
 <script setup>
 import { computed } from 'vue'
 import DateChart from '@/ux/UserTest/components/answers/DateChart.vue'
+import { toLocalDayKey } from '@/shared/utils/dateUtils'
 
 const props = defineProps({
   taskAnswers: { type: Array, default: () => [] },
@@ -67,20 +68,21 @@ const props = defineProps({
   compact: { type: Boolean, default: false },
 })
 
-// Share the UTC grouping between the chart and its export.
+// Group by the viewer's own calendar day, the same day the rest of the UI
+// prints for that timestamp — the progress table's "Last Update" column
+// formats it in local time, so grouping by the UTC day put an answer made
+// near midnight on a different day than the table showed for it.
+// The chart and its export share these rows.
 const rows = computed(() => {
   const counts = new Map()
   for (const answer of props.taskAnswers) {
-    const timestamp = answer?.lastUpdate
-    if (!timestamp) continue
-    const date = new Date(timestamp)
-    if (Number.isNaN(date.getTime())) continue
+    const day = toLocalDayKey(answer?.lastUpdate)
+    if (!day) continue
 
-    const day = date.toISOString().split('T')[0]
     counts.set(day, (counts.get(day) ?? 0) + 1)
   }
 
-  // ISO day keys sort chronologically when compared as strings.
+  // `YYYY-MM-DD` keys sort chronologically when compared as strings.
   return [...counts.entries()].sort(([left], [right]) =>
     left.localeCompare(right),
   )

@@ -4,6 +4,7 @@ import {
   formatDate,
   formatTime,
   toSortableTimestamp,
+  toLocalDayKey,
 } from '@/shared/utils/dateUtils'
 
 describe('dateUtils', () => {
@@ -101,6 +102,47 @@ describe('dateUtils', () => {
     it('returns fallback for invalid inputs', () => {
       expect(formatDate(null)).toBe('-')
       expect(formatTime(null)).toBe('-')
+    })
+  })
+
+  describe('toLocalDayKey', () => {
+    it('keys a timestamp by its local calendar day, not the UTC one', () => {
+      const justAfterMidnight = new Date(2026, 11, 3, 0, 10)
+      const justBeforeMidnight = new Date(2026, 11, 8, 23, 50)
+
+      expect(toLocalDayKey(justAfterMidnight)).toBe('2026-12-03')
+      expect(toLocalDayKey(justAfterMidnight.getTime())).toBe('2026-12-03')
+      expect(toLocalDayKey(justBeforeMidnight)).toBe('2026-12-08')
+    })
+
+    it('agrees with the day formatDateTime prints', () => {
+      const date = new Date(2026, 0, 1, 0, 5)
+      expect(toLocalDayKey(date)).toBe('2026-01-01')
+      expect(formatDateTime(date, 'en')).toContain('January 1, 2026')
+    })
+
+    it('pads single-digit months and days', () => {
+      expect(toLocalDayKey(new Date(2026, 2, 9, 12, 0))).toBe('2026-03-09')
+    })
+
+    it('reads Firestore timestamps', () => {
+      const date = new Date(2026, 5, 17, 12, 0)
+      expect(
+        toLocalDayKey({
+          seconds: Math.floor(date.getTime() / 1000),
+          nanoseconds: 0,
+        }),
+      ).toBe('2026-06-17')
+      expect(
+        toLocalDayKey({ _seconds: Math.floor(date.getTime() / 1000) }),
+      ).toBe('2026-06-17')
+    })
+
+    it('returns null for missing or unparseable values', () => {
+      expect(toLocalDayKey(null)).toBeNull()
+      expect(toLocalDayKey(undefined)).toBeNull()
+      expect(toLocalDayKey('invalid')).toBeNull()
+      expect(toLocalDayKey({})).toBeNull()
     })
   })
 

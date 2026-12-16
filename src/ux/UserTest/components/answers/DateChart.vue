@@ -45,6 +45,11 @@ const { intlLocale } = useDateLocale()
 
 const chartKey = ref(0)
 
+function toLocalDate(dayKey) {
+  const [year, month, day] = String(dayKey).split('-').map(Number)
+  return new Date(year, month - 1, day)
+}
+
 const chartData = ref({
   labels: [],
   datasets: [
@@ -186,11 +191,13 @@ watch(
   ([rows, locale]) => {
     const counts = rows.map(([, count]) => count)
     chartData.value.labels = rows.map(([day]) =>
-      new Date(day).toLocaleDateString(locale, {
+      // `day` is a local calendar day from toLocalDayKey. Reading it back
+      // through `new Date(day)` would parse it as midnight UTC and print the
+      // day before in zones behind UTC, so build the date from its parts.
+      toLocalDate(day).toLocaleDateString(locale, {
         day: '2-digit',
         month: '2-digit',
         year: 'numeric',
-        timeZone: 'UTC',
       }),
     )
     chartData.value.datasets[0].data = counts
